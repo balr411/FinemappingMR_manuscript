@@ -26,7 +26,8 @@ MRLINK2 = "external/mrlink2/mr_link_2_standalone.py"
 RUN = range(1, int(config.get("n_runs", 200)) + 1)
 GENES = ["GUSB", "SERPINC1", "F2", "RBKS", "BCAM"]
 NUM_CAUSAL_X = [5]
-NUM_CAUSAL_Y = [0, 2]
+# Override with e.g. --config num_causal_y=2 to restrict to one setting
+NUM_CAUSAL_Y = [int(y) for y in str(config.get("num_causal_y", "0,2")).split(",")]
 N_EXPOSURE = [5000]
 N_OUTCOME = [5000]
 
