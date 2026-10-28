@@ -22,7 +22,8 @@ gene_to_region = {
 
 MRLINK2 = "external/mrlink2/mr_link_2_standalone.py"
 
-RUN = range(1,201)
+# Number of replicates; override on the command line with --config n_runs=10
+RUN = range(1, int(config.get("n_runs", 200)) + 1)
 GENES = ["GUSB", "SERPINC1", "F2", "RBKS", "BCAM"]
 NUM_CAUSAL_X = [5]
 NUM_CAUSAL_Y = [0, 2]
@@ -31,7 +32,8 @@ N_OUTCOME = [5000]
 
 rule all:
     input:
-        expand("01.sim_resampled/{gene}/{N_exposure}/{N_outcome}/{numCausalX}/{numCausalY}/{run}/exposureSize_{numCausalX}_outcomeSize_{numCausalY}_simNum_{run}.cisMRcML.res.tsv.gz", gene = GENES, N_exposure = N_EXPOSURE, N_outcome = N_OUTCOME, numCausalX = NUM_CAUSAL_X, numCausalY = NUM_CAUSAL_Y, run = RUN)
+        expand("01.sim_resampled/{gene}/{N_exposure}/{N_outcome}/{numCausalX}/{numCausalY}/{run}/exposureSize_{numCausalX}_outcomeSize_{numCausalY}_simNum_{run}.cisMRcML.res.tsv.gz", gene = GENES, N_exposure = N_EXPOSURE, N_outcome = N_OUTCOME, numCausalX = NUM_CAUSAL_X, numCausalY = NUM_CAUSAL_Y, run = RUN),
+        expand("01.sim_resampled/{gene}/{N_exposure}/{N_outcome}/{numCausalX}/{numCausalY}/{run}/gam0{gam}_MRLink.res.txt", gene = GENES, N_exposure = N_EXPOSURE, N_outcome = N_OUTCOME, numCausalX = NUM_CAUSAL_X, numCausalY = NUM_CAUSAL_Y, run = RUN, gam = [0, 1, 2])
 
 #Rule to run finemappingMR and generate the summary statistics 
 rule sim_finemappingMR_resampledLD:

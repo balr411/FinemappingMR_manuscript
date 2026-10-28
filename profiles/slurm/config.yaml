@@ -1,6 +1,7 @@
 cluster:
   mkdir -p logs/{rule} &&
   sbatch
+    --export=ALL
     --partition={resources.partition}
     --cpus-per-task={threads}
     --mem={resources.mem_mb}
