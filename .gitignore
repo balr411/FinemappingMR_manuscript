@@ -3,6 +3,7 @@
 01.sim_resampled/
 01.sim_resampled_coldstart/
 02.sim_resampled_sampleOverlap/
+03.sim_misspecified_LD/
 logs/
 .snakemake/
 external/

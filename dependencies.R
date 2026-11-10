@@ -16,3 +16,4 @@ library("mr.raps")
 library("finemappingMR")   # balr411/finemappingMR
 library("gsmr2")           # jianyanglab/gsmr2
 library("cisMRcML")        # ZhaotongL/cisMRcML
+library("genio")           # CRAN (used for the misspecified LD simulations)
