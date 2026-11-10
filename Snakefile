@@ -35,7 +35,8 @@ N_OUTCOME = [5000]
 
 # Sample overlap simulations
 N_OVERLAPPING = [5000]
-NUM_CAUSAL_Y_OVERLAP = [0]
+# Override with e.g. --config num_causal_y_overlap=0,2 to also run the pleiotropic setting
+NUM_CAUSAL_Y_OVERLAP = [int(y) for y in str(config.get("num_causal_y_overlap", "0")).split(",")]
 TRAIT_CORR = [300, 500, 800]
 
 rule all:
