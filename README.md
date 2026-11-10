@@ -13,8 +13,15 @@ The environment pins Snakemake 7.12.1; the Snakefile aborts if any other version
 GitHub-only R packages (finemappingMR, cisMRcML, gsmr2, GWASBrewer, TwoSampleMR) are pinned
 by commit in `renv.lock`.
 
-Simulation inputs (`00.inputs/`, ~1 GB: LD matrices, allele frequencies, genotype reference panels)
-are not tracked; place or symlink them in the repository root.
+Simulation inputs (`00.inputs/`: LD matrices, allele frequencies and simulated genotype reference
+panels for the 5 genes; ~0.5 GB download, ~0.6 GB extracted) are not tracked in git. They are
+archived on Zenodo and can be downloaded and checksum-verified with
+
+```bash
+scripts/download_inputs.sh <zenodo_record_id>
+```
+
+Alternatively, place or symlink an existing `00.inputs/` in the repository root.
 
 ## Running
 

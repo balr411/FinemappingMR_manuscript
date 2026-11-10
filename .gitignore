@@ -15,3 +15,4 @@ renv/local/
 .Rhistory
 .RData
 Rplots.pdf
+dist/
