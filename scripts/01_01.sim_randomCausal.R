@@ -593,6 +593,10 @@ for(i in 1:length(gamma_vec)){
   
 
   #Now call our finemappingMR function
+  #Initialize from the exposure SuSiE fit and the GSMR estimate (same as the sample overlap implementation)
+  gam_init <- ifelse(!is.na(df_gsmr$b), df_gsmr$b, 0)
+  gam2_init <- ifelse(!is.na(df_gsmr$b), df_gsmr$se^2 + df_gsmr$b^2, 0)
+
   res_ourMeth <- tryCatch(expr = finemappingMR_suff_stats(exposure_xtx, exposure_xty, exposure_yty,
                                                      outcome_xtx, outcome_xty, outcome_yty,
                                                      N_exposure, N_outcome,
@@ -610,10 +614,10 @@ for(i in 1:length(gamma_vec)){
                                                      calc_cs_x = TRUE,
                                                      calc_cs_y = TRUE,
                                                      verbose = TRUE,
-                                                     susie_init = NULL,
+                                                     susie_init = list(susie_fit_x),
                                                      susie_init_y = NULL,
-                                                     mu_gamma_init = 0,
-                                                     mu2_gamma_init = 0,
+                                                     mu_gamma_init = gam_init,
+                                                     mu2_gamma_init = gam2_init,
                                                      sigma2_gamma_prior = 10^6,
                                                      num_samples = 1000,
                                                      beta_gamma_alpha = FALSE), 
