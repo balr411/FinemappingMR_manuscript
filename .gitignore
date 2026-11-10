@@ -1,6 +1,7 @@
 # inputs and results are large and are not tracked
 00.inputs
 01.sim_resampled/
+02.sim_resampled_sampleOverlap/
 logs/
 .snakemake/
 external/

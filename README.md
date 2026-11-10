@@ -32,7 +32,9 @@ snakemake --profile profiles/slurm        # run on SLURM
 | `config/gene_ranges.tsv` | cis regions for the 5 genes |
 | `profiles/slurm/` | SLURM cluster profile |
 | `01.sim_resampled/` | Output: resampled-LD simulations (untracked) |
+| `02.sim_resampled_sampleOverlap/` | Output: sample-overlap simulations (untracked) |
 
 ## Simulations
 
 1. **Resampled LD** (`01.sim_resampled`): 5 genes, 5 causal exposure variants, 0 or 2 pleiotropic outcome variants, 200 replicates.
+2. **Sample overlap** (`02.sim_resampled_sampleOverlap`): as above with 0 pleiotropic outcome variants, 5000 overlapping samples between the exposure and outcome GWAS, and observed trait correlations of 0.3, 0.5 and 0.8 (`overlap_300`, `overlap_500`, `overlap_800`), 200 replicates. Script: `scripts/02_01.sim_randomCausal_sampleOverlap.R`.
