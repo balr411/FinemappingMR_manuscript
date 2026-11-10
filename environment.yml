@@ -10,6 +10,7 @@ dependencies:
   - pandas=1.4.3
   # external tools called by the workflow
   - gcta
+  - htslib
   # MR-link-2 (external/mrlink2) python dependencies
   - numpy
   - scipy

@@ -44,6 +44,17 @@ TRAIT_CORR = [300, 500, 800]
 # Override with e.g. --config num_causal_y_misspecified=0,2 to also run the pleiotropic setting
 NUM_CAUSAL_Y_MISSPECIFIED = [int(y) for y in str(config.get("num_causal_y_misspecified", "0")).split(",")]
 
+# PanUKBB analysis (simulation-independent). Build with: snakemake panukbb
+# Directory containing the Pan-UKBB biomarker GWAS files (biomarkers-<phenocode>-both_sexes-irnt.tsv.bgz).
+# Override with --config panukbb_dir=/path/to/Pan_UKBB
+PANUKBB_DIR = config.get("panukbb_dir", "/net/dumbo/home/balr/MR_Project/Data/Pan_UKBB")
+panukbb_dict = pd.read_csv("config/panukbb/data_dictionary", sep="\t", header=None, skiprows=1,
+                           names=["outcome", "phenocode", "sample_size"])
+outcome_to_pheno = dict(zip(panukbb_dict["outcome"], panukbb_dict["phenocode"]))
+outcome_to_n = dict(zip(panukbb_dict["outcome"], panukbb_dict["sample_size"]))
+EXPOSURE_PROTEINS = [x.strip() for x in open("config/panukbb/proteins_to_run.txt")]
+TRAITS = ["LDL", "triglycerides"]
+
 rule all:
     input:
         expand("01.sim_resampled/{gene}/{N_exposure}/{N_outcome}/{numCausalX}/{numCausalY}/{run}/exposureSize_{numCausalX}_outcomeSize_{numCausalY}_simNum_{run}.cisMRcML.res.tsv.gz", gene = GENES, N_exposure = N_EXPOSURE, N_outcome = N_OUTCOME, numCausalX = NUM_CAUSAL_X, numCausalY = NUM_CAUSAL_Y, run = RUN),
@@ -656,4 +667,55 @@ rule cisMR_cML_misspecifiedLD:
         --gwasX_path {params.gwasX_path} --gwasY_path {params.gwasY_path} --cojo_exp_path {params.cojo_exp_path} \
         --cojo_out_path {params.cojo_out_path} --ld_file {input.ld_file} --numCausalX {wildcards.numCausalX} \
         --numCausalY {wildcards.numCausalY} --af_file {input.af_file} --N_exposure {wildcards.N_exposure} --output {output}"
+
+###################################################################################
+# Analysis 4: PanUKBB. UKB-PPP protein cis-pQTLs (exposure) and Pan-UKBB lipid traits (outcome).
+# Outputs are in 04.PanUKBB_analysis/. Note that these rules read the UKB-PPP summary statistics and
+# UKBB LD matrices from their locations on the cluster (see the scripts).
+wildcard_constraints:
+    outcome = "|".join(TRAITS)
+
+# Not part of the default target. Run with: snakemake panukbb
+rule panukbb:
+    input:
+        expand("04.PanUKBB_analysis/MR/finemappingMR/{outcome}/{exposure}/finemappingMR.res.tsv.gz", exposure = EXPOSURE_PROTEINS, outcome = TRAITS),
+        expand("04.PanUKBB_analysis/MR/tradMR/{outcome}/{exposure}/tradMR.res.tsv.gz", exposure = EXPOSURE_PROTEINS, outcome = TRAITS),
+        expand("04.PanUKBB_analysis/IVs/{outcome}/{exposure}/FinemappingMR_IVs.txt.gz", exposure = EXPOSURE_PROTEINS, outcome = TRAITS)
+
+#This rule calculates the cross-trait correlation between the protein and trait of interest
+rule cross_trait_corr:
+    input:
+        trait_file = lambda wildcards: f"{PANUKBB_DIR}/biomarkers-{outcome_to_pheno[wildcards.outcome]}-both_sexes-irnt.tsv.bgz"
+    output:
+        "04.PanUKBB_analysis/ldsc/{exposure}/{outcome}/{exposure}_{outcome}.ldsc_rho_est.tsv"
+    params:
+        N_outcome = lambda wildcards: outcome_to_n[wildcards.outcome]
+    shell:
+        """
+        Rscript scripts/04_01.cross_trait_correlation_ldsc.R --exposure_protein {wildcards.exposure} \
+        --input_gwas {input.trait_file} --N_outcome {params.N_outcome} --outcome {wildcards.outcome} --output {output}
+        """
+
+#This rule runs finemappingMR (initialized from SuSiE and GSMR) and the traditional MR methods, and writes
+#out the instruments used by the traditional methods, GSMR and finemappingMR
+rule analysis:
+    input:
+        ldsc = "04.PanUKBB_analysis/ldsc/{exposure}/{outcome}/{exposure}_{outcome}.ldsc_rho_est.tsv",
+        trait_file = lambda wildcards: f"{PANUKBB_DIR}/biomarkers-{outcome_to_pheno[wildcards.outcome]}-both_sexes-irnt.tsv.bgz"
+    output:
+        cs_x = "04.PanUKBB_analysis/MR/finemappingMR/{outcome}/{exposure}/finemappingMR.cs_x.rds",
+        cs_y = "04.PanUKBB_analysis/MR/finemappingMR/{outcome}/{exposure}/finemappingMR.cs_y.rds",
+        finemappingMR = "04.PanUKBB_analysis/MR/finemappingMR/{outcome}/{exposure}/finemappingMR.res.tsv.gz",
+        tradMR = "04.PanUKBB_analysis/MR/tradMR/{outcome}/{exposure}/tradMR.res.tsv.gz",
+        iv_trad = "04.PanUKBB_analysis/IVs/{outcome}/{exposure}/tradMR_IVs.txt.gz",
+        iv_gsmr = "04.PanUKBB_analysis/IVs/{outcome}/{exposure}/gsmr_IVs.txt.gz",
+        iv_fmr = "04.PanUKBB_analysis/IVs/{outcome}/{exposure}/FinemappingMR_IVs.txt.gz"
+    params:
+        N_outcome = lambda wildcards: outcome_to_n[wildcards.outcome]
+    shell:
+        """
+        Rscript scripts/04_02.analysis.R --exposure_protein {wildcards.exposure} --outcome {wildcards.outcome} --outcome_ss {input.trait_file} \
+        --ldsc_file {input.ldsc} --N_outcome {params.N_outcome} --cs_x {output.cs_x} --cs_y {output.cs_y} --output_finemappingMR {output.finemappingMR} \
+        --output_tradMR {output.tradMR} --output_IVs_tradMR {output.iv_trad} --output_IVs_gsmr {output.iv_gsmr} --output_IVs_fmr {output.iv_fmr}
+        """
 

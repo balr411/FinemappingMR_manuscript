@@ -1,2 +1,3 @@
 CXX11STD = -std=gnu++17
 CXX14STD = -std=gnu++17
+CC = x86_64-conda-linux-gnu-cc -std=gnu17

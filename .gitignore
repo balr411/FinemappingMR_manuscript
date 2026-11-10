@@ -4,6 +4,7 @@
 01.sim_resampled_coldstart/
 02.sim_resampled_sampleOverlap/
 03.sim_misspecified_LD/
+04.PanUKBB_analysis/
 logs/
 .snakemake/
 external/
