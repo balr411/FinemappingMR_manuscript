@@ -46,6 +46,9 @@ df_ldscore <- fread(cmd = "zcat /net/1000g/hmkang/data/ldsc/UKBB/UKBB.ALL.ldscor
 
 ld_size <- nrow(df_ldscore) #not sure about this - think we discussed it and its fine (think it is meant to be the number it was computed on)
 
+#Remove the MHC region (build 37 coordinates, as the LD-scores are on build 37)
+df_ldscore <- df_ldscore[!(df_ldscore$CHR == 6 & df_ldscore$BP >= 28477797 & df_ldscore$BP <= 33448354),]
+
 #Now reduce df_exposure_full to reduce memory usage
 common_vars <- intersect(df_ldscore$SNP, df_exposure_full$ID)
 
@@ -98,7 +101,8 @@ colnames(df_outcome) <-  c(
 df_outcome <- df_outcome[,c("chr", "pos", "ref", "alt", "snp", "af_EUR",
                             "beta_EUR", "se_EUR", "neglog10_pval_EUR", "low_confidence_EUR")]
 
-#Now remove variants of low confidence and with MAF < 0.05 in both data sets
+#Now remove variants of low confidence (outcome) and with MAF < 0.05 in both data sets
+df_outcome <- df_outcome[!is.na(df_outcome$low_confidence_EUR) & !df_outcome$low_confidence_EUR,]
 df_outcome <- df_outcome[pmin(df_outcome$af_EUR, 1-df_outcome$af_EUR) > 0.05,]
 df_exposure_full <- df_exposure_full[pmin(df_exposure_full$A1FREQ, 1 - df_exposure_full$A1FREQ) > 0.05,]
 

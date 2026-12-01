@@ -33,6 +33,10 @@ p <- add_argument(p, "--output_IVs_fmr", help = "Name of gzipped file to output 
 
 argv <- parse_args(p)
 
+#Set a seed so that everything using random sampling is reproducible (the bootstrap SE of the
+#weighted median in TwoSampleMR, and the samples drawn by finemappingMR)
+set.seed(1)
+
 #Modified MR function that fixes issue for for MR RAPS
 mr_modified <- function (dat, 
                          parameters = default_parameters(), 
@@ -98,7 +102,7 @@ mr_modified <- function (dat,
 
 #LD pruning function written by ChatGPT
 ld_prune <- function(df, cor_mat, r2_thresh = 0.01, p_thresh = 5e-8,
-                     p_col = "pval") {
+                     p_col = "pval", z_col = "z") {
   
   # Checks
   if (!is.matrix(cor_mat))
@@ -123,8 +127,11 @@ ld_prune <- function(df, cor_mat, r2_thresh = 0.01, p_thresh = 5e-8,
   cor_sub <- cor_mat[keep_idx, keep_idx, drop = FALSE]
   orig_sub <- orig_idx[keep_idx]
   
-  # Order by ascending p-value
-  ord <- order(df_sub[[p_col]])
+  # Order by descending |z| (equivalent to ascending p-value). Do not order by the
+  # p-value itself: for strong signals (|z| > ~37) 2*pnorm(-|z|) underflows to 0 (or to
+  # denormals, depending on the R build), which makes the order position-dependent and
+  # R-version-dependent.
+  ord <- order(-abs(df_sub[[z_col]]))
   
   df_sub <- df_sub[ord, , drop = FALSE]
   cor_sub <- cor_sub[ord, ord, drop = FALSE]
@@ -539,8 +546,12 @@ for(i in 1:nrow(myranges_red_df)){
   #exposure and outcome betas/SEs are overwritten below, and everything that follows
   #(IVW, median, Egger, RAPS, SMR, GSMR) uses gwasResultsX/gwasResultsY, so all of the
   #MR methods are on this same scale. finemappingMR uses only the (PVE-adjusted) Z-scores.
-  z_x_orig <- gwasResultsX$z
-  z_y_orig <- gwasResultsY$z
+  #The Zhu et al. conversion expects the raw (unadjusted) Z-scores, so use those here rather
+  #than the PVE-adjusted Z-scores in gwasResultsX$z/gwasResultsY$z (the PVE adjustment already
+  #converts the Z-score to sqrt(n - 1) times the correlation). The signs of these have been
+  #flipped above along with the alleles.
+  z_x_orig <- as.numeric(df_exposure[, 10])
+  z_y_orig <- as.numeric(df_outcome_red$beta_EUR)/as.numeric(df_outcome_red$se_EUR)
   
   af_x_orig <- gwasResultsX$eaf
   af_y_orig <- gwasResultsY$eaf
@@ -619,7 +630,7 @@ for(i in 1:nrow(myranges_red_df)){
       df_final <- df_final[,5:9]
       
       #Perform SMR
-      max_snp <- which.min(gwasResultsX_MR$pval)
+      max_snp <- which.max(abs(gwasResultsX_MR$z)) #largest |z| = smallest p-value (avoids p-value underflow)
       test_stat <- (gwasResultsX_MR$z[max_snp]^2 * gwasResultsY_MR$z[max_snp]^2)/(gwasResultsX_MR$z[max_snp]^2 + gwasResultsY_MR$z[max_snp]^2)
       p_smr <- pchisq(test_stat, 1, lower.tail = FALSE)
       
@@ -674,6 +685,7 @@ for(i in 1:length(exposure_xtx)){
 
 #First need to pick out the variants to use
 #From each credible set, take highest PIP var
+#Note that sets$cs is NULL when there are no credible sets, giving num_cs = 0
 num_cs <- length(susie_exp_list[[1]]$sets$cs)
 
 #Note also that the credible sets are not necessarily in order 
@@ -682,7 +694,7 @@ idx_sets <- as.numeric(gsub("L", "", names(susie_exp_list[[1]]$sets$cs)))
 
 #Keep track of which variants to include
 idx_to_use <- c()
-for(j in 1:num_cs){
+for(j in seq_len(num_cs)){
   set_curr <- idx_sets[j]
   idx_curr <- susie_exp_list[[1]]$sets$cs[[j]]
   pip_curr <- susie_exp_list[[1]]$alpha[set_curr, idx_curr]
@@ -715,7 +727,7 @@ colnames(ldrho) <- rownames(ldrho) <- df_exposure_gsmr$SNP
 
 
 #If more than 1 SNP, run GSMR
-if(num_cs > 1){
+if(length(idx_to_use) > 1){
   #Now set the parameters for GSMR
   bzx <- df_exposure_gsmr$beta
   bzx_se <- df_exposure_gsmr$se
@@ -746,7 +758,9 @@ if(num_cs > 1){
                              res_gsmr$bxy <- NA
                              res_gsmr$bxy_se <- NA
                              res_gsmr$bxy_pval <- NA
-                             res_gsmr$used_index <- nrow(ldrho)
+                             #Report the number of instruments that were passed to GSMR
+                             #(num_snps is the length of used_index, so this must be a vector)
+                             res_gsmr$used_index <- seq_len(nrow(ldrho))
                              
                              res_gsmr
                            })
@@ -754,13 +768,21 @@ if(num_cs > 1){
   
   num_snps <- length(gsmr_results$used_index)
   
-}else if(num_cs == 1){
-  #Run SMR instead if only 1 SNP
+}else if(length(idx_to_use) == 1){
+  #Run SMR instead if only 1 SNP, using the highest PIP variant from the credible set
+  #(same SMR formulas as above, but on that variant rather than the lowest p-value one)
   gsmr_results <- list()
   
-  gsmr_results$bxy <- df_final$b[df_final$method == "SMR"]
-  gsmr_results$bxy_se <- df_final$se[df_final$method == "SMR"]
-  gsmr_results$bxy_pval <- df_final$pval[df_final$method == "SMR"]
+  bzx_smr <- df_exposure_gsmr$beta
+  bzy_smr <- df_outcome_gsmr$beta
+  zx_smr <- df_exposure_gsmr$z
+  zy_smr <- df_outcome_gsmr$z
+  
+  test_stat_smr <- (zx_smr^2 * zy_smr^2)/(zx_smr^2 + zy_smr^2)
+  
+  gsmr_results$bxy <- bzy_smr/bzx_smr
+  gsmr_results$bxy_se <- sqrt(((bzy_smr^2)/(bzx_smr^2)) * (df_outcome_gsmr$se^2/bzy_smr^2 + df_exposure_gsmr$se^2/bzx_smr^2))
+  gsmr_results$bxy_pval <- pchisq(test_stat_smr, 1, lower.tail = FALSE)
   num_snps <- 1
 }else{
   #There are no credible sets so return NA
@@ -868,7 +890,8 @@ df_iv_fmr <- cbind(df_iv_fmr_exp, df_iv_fmr_out[, cols_to_keep_outcome, drop = F
 df_iv_fmr$POS_hg38 <- df_exposure$POS[idx_to_use_fmr]
 
 #Make output for our method
-if(length(cs_x) > 0){
+#Note that cs_x[[1]] is NA (not an empty list) when there are no credible sets
+if(length(cs_x) > 0 && is.list(cs_x[[1]])){
   num_cs_fmr <- length(cs_x[[1]])
 }else{
   num_cs_fmr <- 0
